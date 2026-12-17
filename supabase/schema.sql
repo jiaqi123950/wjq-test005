@@ -96,6 +96,11 @@ revoke all on public.users, public.sessions, public.products, public.messages fr
 revoke all on public.products_view, public.messages_view from anon, authenticated;
 revoke all on function public.increment_product_views(uuid) from anon, authenticated;
 
+-- 新建的视图不会自动继承 service_role 权限，必须显式授权（否则报 permission denied for view）
+grant all on public.users, public.sessions, public.products, public.messages to service_role;
+grant all on public.products_view, public.messages_view to service_role;
+grant execute on function public.increment_product_views(uuid) to service_role;
+
 -- ---------------------------------------------------------------------
 -- 5. Storage：商品图片桶（公开读，写入只走服务端）
 -- ---------------------------------------------------------------------
