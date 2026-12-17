@@ -1,6 +1,7 @@
 'use strict';
 const repo = require('./repo');
 const auth = require('./auth');
+const config = require('./config');
 
 const CATEGORIES = [
   { id: 'digital', name: '数码电子', icon: '💻' },
@@ -30,14 +31,14 @@ function send(res, status, payload) {
   res.end(body);
 }
 
-function readBody(req, limit = 30 * 1024 * 1024) {
+function readBody(req, limit = config.MAX_BODY) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
       if (size > limit) {
-        reject(new HttpError(413, '提交内容过大，请压缩图片后重试'));
+        reject(new HttpError(413, '提交内容过大，请少放几张图片或换小图后重试'));
         req.destroy();
         return;
       }
@@ -101,7 +102,15 @@ async function handleApi(req, res, url) {
 
     if (path === '/health' && method === 'GET') {
       const detail = typeof repo.health === 'function' ? await repo.health() : { ok: true };
-      return send(res, 200, { mode: repo.mode, ...detail });
+      return send(res, 200, {
+        mode: repo.mode,
+        serverless: config.IS_SERVERLESS,
+        env: {
+          SUPABASE_URL: Boolean(config.SUPABASE_URL),
+          SUPABASE_SERVICE_ROLE_KEY: Boolean(config.SUPABASE_SERVICE_KEY),
+        },
+        ...detail,
+      });
     }
 
     // ---------- 注册 / 登录 ----------

@@ -520,13 +520,21 @@ function renderPublish() {
 
   fileInput.onchange = run(async () => {
     const files = Array.from(fileInput.files || []).slice(0, 6 - draftImages.length);
+    // 线上单次提交有 4.5MB 限制，base64 还会膨胀约 1/3，这里按 3.4MB 控总量
+    const MAX_TOTAL = 3.4 * 1024 * 1024;
     for (const file of files) {
       if (!file.type.startsWith('image/')) continue;
       if (file.size > 8 * 1024 * 1024) {
         toast('单张图片请小于 8MB', 'error');
         continue;
       }
-      const dataUrl = await compressImage(file);
+      let dataUrl = await compressImage(file);
+      if (dataUrl.length > 700 * 1024) dataUrl = await compressImage(file, 1024, 0.7);
+      const used = draftImages.reduce((sum, src) => sum + src.length, 0);
+      if (used + dataUrl.length > MAX_TOTAL) {
+        toast('图片总大小超出上限，删掉一两张再试', 'error');
+        break;
+      }
       draftImages.push(dataUrl);
     }
     fileInput.value = '';
@@ -565,12 +573,11 @@ function renderPublish() {
 }
 
 /** 前端压缩图片，避免上传过大 */
-function compressImage(file) {
+function compressImage(file, max = 1280, quality = 0.82) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const max = 1280;
       let { width, height } = img;
       if (Math.max(width, height) > max) {
         const ratio = max / Math.max(width, height);
@@ -585,7 +592,7 @@ function compressImage(file) {
       ctx.fillRect(0, 0, width, height);
       ctx.drawImage(img, 0, 0, width, height);
       URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/jpeg', 0.82));
+      resolve(canvas.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);

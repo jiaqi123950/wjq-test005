@@ -64,13 +64,16 @@ async function currentUser(req) {
   return publicUser(user);
 }
 
+// 线上（Vercel）强制 https，Cookie 带上 Secure；本地 http 调试不加
+const COOKIE_SECURE = process.env.VERCEL ? '; Secure' : '';
+
 function setSessionCookie(res, token) {
   res.setHeader('Set-Cookie',
-    `${COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL / 1000}`);
+    `${COOKIE_NAME}=${token}; Path=/; HttpOnly${COOKIE_SECURE}; SameSite=Lax; Max-Age=${SESSION_TTL / 1000}`);
 }
 
 function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly${COOKIE_SECURE}; SameSite=Lax; Max-Age=0`);
 }
 
 module.exports = {

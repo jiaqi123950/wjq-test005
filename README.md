@@ -53,22 +53,45 @@ curl http://localhost:3000/api/health
 
 启动日志出现 `数据存储：Supabase` 就说明已经切过去了，此时前端页面、接口行为与本地模式完全一致。
 
-## 三、部署（拿一个公网地址）
+## 三、部署到 Vercel（推荐）
 
-项目自带 `Dockerfile`，任何支持 Node 的平台都能跑，关键是配好环境变量。
+项目已内置 Serverless 适配：`api/[...slug].js` 把 `/api/*` 交给同一套业务逻辑，`public/` 作为静态输出，无需改代码。
 
-**Render（最省事）**
+1. 先把仓库推到 GitHub（`.env` 不会上传，仓库里没有任何密钥）。
+2. 打开 [vercel.com/new](https://vercel.com/new) → 选 **Import Git Repository** → 选中这个仓库。
+3. **Framework Preset** 选 `Other`，Build Command 留空，Output Directory 填 `public`（`vercel.json` 里已经写好，通常不用手改）。
+4. 展开 **Environment Variables**，加两条：
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+5. 点 **Deploy**，一两分钟后拿到 `https://xxx.vercel.app`。
 
-1. 把项目推到 GitHub，在 Render 选 **New → Web Service**，关联仓库。
+部署后先访问 `https://xxx.vercel.app/api/health` 自检，正常应返回：
+
+```json
+{ "mode": "supabase", "serverless": true, "ok": true,
+  "env": { "SUPABASE_URL": true, "SUPABASE_SERVICE_ROLE_KEY": true },
+  "checks": [{ "name": "users", "ok": true }, ...], "bucket": "product-images" }
+```
+
+`ok: false` 时看 `checks` 里哪张表报错，多半是 `supabase/schema.sql` 没执行完。
+
+**Vercel 与常驻服务的三点差异（已在代码里处理）**
+
+| 差异 | 处理方式 |
+| --- | --- |
+| 文件系统只读 | 数据全部走 Supabase；图片存 Supabase Storage，不落本地盘 |
+| 单次请求体上限 4.5MB | 前端压到 1280px、并把图片总量控制在 3.4MB 内，超出会提示删图 |
+| 没有常驻进程 | Session 存在数据库里，每次请求重新查，不依赖内存状态 |
+
+## 四、其他部署方式
+
+**Render（常驻服务，最省事）**
+
+1. 在 Render 选 **New → Web Service**，关联同一个仓库。
 2. Build Command：`npm install`；Start Command：`node server.js`。
-3. 在 Environment 里加 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`（`PORT` 平台会自动注入）。
-4. 部署完成后拿到 `https://xxx.onrender.com`，直接能用。
+3. Environment 里加 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`（`PORT` 平台会自动注入）。
 
 **Railway / Fly.io / 自己的服务器**：都支持 Docker，`docker build -t campus-market .` 后带上环境变量跑即可。
-
-**Vercel** 需要把 `server.js` 改写成 Serverless 入口，当前版本没有内置适配，建议先用上面两种。
-
-部署后建议补两件事：给 Cookie 加 `Secure`（HTTPS 下）、在 Supabase 里给 Storage 桶设个体积上限。
 
 ## 功能清单
 
@@ -86,7 +109,9 @@ curl http://localhost:3000/api/health
 
 ```
 campus-market/
-├── server.js                # HTTP 入口：路由分发、静态资源
+├── server.js                # 本地/常驻服务的 HTTP 入口：路由分发、静态资源
+├── api/[...slug].js         # Vercel Serverless 入口（复用同一套 /api 逻辑）
+├── vercel.json              # 静态输出目录 + 函数配置
 ├── src/
 │   ├── config.js            # 读取 .env，决定用 Supabase 还是本地 JSON
 │   ├── api.js               # 所有 /api/* 接口与校验
@@ -143,3 +168,10 @@ BASE=http://localhost:3200 node test/api-test.mjs   # 20 项接口用例
 ```
 
 覆盖注册、登录、会话、发布（含图片）、搜索、详情、留言、我的发布、售出/下架/重新上架、越权与未登录拦截。
+
+想验证 Serverless 入口是否正常，可以跑模拟版（同样的用例，走 `api/[...slug].js`）：
+
+```bash
+PORT=4100 node test/vercel-mock.cjs &
+BASE=http://localhost:4100 node test/api-test.mjs
+```
