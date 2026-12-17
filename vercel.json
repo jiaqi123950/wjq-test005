@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "outputDirectory": "public",
+  "buildCommand": "mkdir -p dist && cp -r public/. dist/",
+  "outputDirectory": "dist",
   "functions": {
     "api/**/*.js": {
       "memory": 1024,
